@@ -78,10 +78,29 @@ function do_initramfs()
     cd $BUSYBOX_SRC
     make CONFIG_PREFIX=$INITRAMFS install
     cd $INITRAMFS
-    echo '#!/bin/sh' > init
-    echo "/bin/sh" >> init
-    rm -rf linuxrc
+    # Create minimal device nodes
+    mkdir -p dev proc sys
+    if [ ! -e dev/console ]; then
+        mknod -m 622 dev/console c 5 1
+    fi
+    if [ ! -e dev/null ]; then
+        mknod -m 666 dev/null c 1 3
+    fi
+    # Write robust init script
+    cat > init << 'EOF'
+#!/bin/sh
+mount -t proc none /proc
+mount -t sysfs none /sys
+echo "Welcome to your minimal Linux!"
+while true; do
+    /bin/sh
+    echo "Shell exited. Type 'exit' again to power off."
+    poweroff -f 2>/dev/null || reboot -f 2>/dev/null || halt -f 2>/dev/null
+    sleep 2
+done
+EOF
     chmod +x init
+    rm -rf linuxrc
     find . | cpio -o -H newc > $BOOTABLE_DIR/init.cpio
     if [ ! -f $BOOTABLE_DIR/init.cpio ]; then
         log_error "initramfs creation failed: init.cpio not found."
