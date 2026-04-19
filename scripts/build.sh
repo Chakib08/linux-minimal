@@ -79,7 +79,7 @@ build_dropbear() {
     local TAR="$REPO_ROOT/dropbear.tar.bz2"
 
     if [ ! -d "$SRC" ]; then
-        wget -O "$TAR" https://mirror.dropbear.io.nz/releases/dropbear-$VER.tar.bz2
+        wget -O "$TAR" https://matt.ucc.asn.au/dropbear/releases/dropbear-$VER.tar.bz2
         tar xjf "$TAR"
         mv "dropbear-$VER" "$SRC"
     fi
