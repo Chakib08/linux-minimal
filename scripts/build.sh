@@ -139,12 +139,23 @@ make_bootable_img() {
 
     mkdir -p mnt
 
+
+    # Create syslinux.cfg for bootloader
+    cat > "$BOOTABLE_DIR/syslinux.cfg" <<EOF
+DEFAULT linux
+LABEL linux
+    KERNEL bzImage
+    INITRD init.cpio
+    APPEND init=/init console=ttyS0
+EOF
+
     if command -v mcopy &>/dev/null; then
         mcopy -i boot.img bzImage ::bzImage
         mcopy -i boot.img init.cpio ::init.cpio
+        mcopy -i boot.img syslinux.cfg ::syslinux.cfg
     else
         mount -o loop boot.img mnt
-        cp bzImage init.cpio mnt/
+        cp bzImage init.cpio syslinux.cfg mnt/
         umount mnt
     fi
 
