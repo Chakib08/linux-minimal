@@ -24,4 +24,5 @@ RUN apt-get install -y \
     libssl-dev \
     syslinux \
     dosfstools \
+    mtools \
     && rm -rf /var/lib/apt/lists/*
