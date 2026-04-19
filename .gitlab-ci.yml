@@ -18,3 +18,5 @@ build:
     paths:
       - ${CI_PROJECT_DIR}/boot/*
     expire_in: 1 week
+  only:
+    - schedules

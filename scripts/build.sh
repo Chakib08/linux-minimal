@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-source utils.sh
+source ${CI_PROJECT_DIR}/${SCRIPTS_NAME}/utils.sh
 
 function sync_src()
 {
@@ -63,7 +63,7 @@ function make_bootable_img()
     mkfs -t fat boot
     syslinux boot
     mkdir -p mount-dir
-    mount boot mount-dir
+    mount -o loop boot mount-dir
     cp $BOOTABLE_DIR/bzImage $BOOTABLE_DIR/init.cpio mount-dir
     umount mount-dir
 }
