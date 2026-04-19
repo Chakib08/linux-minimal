@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-source "${CI_PROJECT_DIR}/${SCRIPTS_NAME}/utils.sh"
+source "utils.sh"
 
 # ----------------------------
 # Check dependencies
@@ -93,62 +93,137 @@ build_busybox() {
 }
 
 # ----------------------------
-# Build Dropbear SSH Server
+# Build Dropbear SSH Server (Mandatory)
 # ----------------------------
 build_dropbear() {
     log_info "Building Dropbear SSH server..."
     
     local DROPBEAR_SRC="$REPO_ROOT/dropbear"
     local DROPBEAR_VERSION="2024.84"
+    local tarball="$REPO_ROOT/dropbear-$DROPBEAR_VERSION.tar.bz2"
+    
+    # Skip if already built
+    if [ -f "$DROPBEAR_SRC/dropbear" ] && [ -f "$DROPBEAR_SRC/dropbearkey" ]; then
+        log_info "✓ Dropbear already built"
+        return 0
+    fi
+    
+    # Download Dropbear
+    if [ ! -f "$tarball" ]; then
+        log_info "Downloading Dropbear $DROPBEAR_VERSION..."
+        
+        # Try primary mirror first (usually most reliable)
+        log_info "Trying primary mirror..."
+        if wget -q --timeout=30 https://mirror.dropbear.io.nz/releases/dropbear-$DROPBEAR_VERSION.tar.bz2 -O "$tarball" 2>/dev/null; then
+            log_info "✓ Downloaded from primary mirror"
+        else
+            log_warn "Primary mirror failed"
+            rm -f "$tarball"
+            
+            # Try alternative mirror
+            log_info "Trying alternative mirror..."
+            if wget -q --timeout=30 https://matt.ucc.asn.au/dropbear/releases/dropbear-$DROPBEAR_VERSION.tar.bz2 -O "$tarball" 2>/dev/null; then
+                log_info "✓ Downloaded from alternative mirror"
+            else
+                log_warn "Alternative mirror failed"
+                rm -f "$tarball"
+                
+                # Try with curl as last resort
+                log_info "Trying with curl..."
+                if command -v curl >/dev/null 2>&1; then
+                    if curl -fL --max-time 30 https://mirror.dropbear.io.nz/releases/dropbear-$DROPBEAR_VERSION.tar.bz2 -o "$tarball" 2>/dev/null; then
+                        log_info "✓ Downloaded with curl"
+                    else
+                        log_error "Failed to download Dropbear"
+                        rm -f "$tarball"
+                        exit 1
+                    fi
+                else
+                    log_error "Failed to download Dropbear and curl not available"
+                    exit 1
+                fi
+            fi
+        fi
+    fi
+    
+    # Verify download is valid
+    if ! file "$tarball" | grep -q "bzip2"; then
+        log_error "Downloaded file is not a valid bzip2 archive"
+        rm -f "$tarball"
+        exit 1
+    fi
+    
+    # Extract
+    log_info "Extracting Dropbear..."
+    cd "$REPO_ROOT" || exit 1
+    if ! tar xjf "$tarball"; then
+        log_error "Failed to extract Dropbear"
+        rm -f "$tarball"
+        exit 1
+    fi
+    
+    # Move to expected location
+    if [ -d "dropbear-$DROPBEAR_VERSION" ]; then
+        mv "dropbear-$DROPBEAR_VERSION" "$DROPBEAR_SRC"
+    fi
     
     if [ ! -d "$DROPBEAR_SRC" ]; then
-        log_info "Downloading Dropbear $DROPBEAR_VERSION..."
-        cd "$REPO_ROOT"
-        wget -q https://mirror.dropbear.io.nz/releases/dropbear-$DROPBEAR_VERSION.tar.bz2 || \
-        wget -q https://github.com/mkj/dropbear/releases/download/v$DROPBEAR_VERSION/dropbear-$DROPBEAR_VERSION.tar.bz2
-        tar xjf dropbear-$DROPBEAR_VERSION.tar.bz2
-        mv dropbear-$DROPBEAR_VERSION dropbear
-        rm dropbear-$DROPBEAR_VERSION.tar.bz2
+        log_error "Dropbear directory not found after extraction"
+        exit 1
     fi
     
-    cd "$DROPBEAR_SRC"
-    ./configure --prefix=/ --disable-zlib 2>&1 | grep -v "checking" || true
-    make -j"$(nproc)" PROGRAMS="dropbear dropbearkey" 2>&1 | tail -5
-    
-    if [ ! -f dropbear ] || [ ! -f dropbearkey ]; then
-        log_warn "Dropbear build failed, skipping SSH support"
-        return 1
+    # Configure and build
+    log_info "Configuring Dropbear..."
+    cd "$DROPBEAR_SRC" || exit 1
+    if ! ./configure --prefix=/ --disable-zlib --disable-syslog >/dev/null 2>&1; then
+        log_error "Failed to configure Dropbear"
+        exit 1
     fi
-    log_info "Dropbear built successfully"
+    
+    log_info "Building Dropbear..."
+    if ! make -j"$(nproc)" PROGRAMS="dropbear dropbearkey" LDFLAGS="-static" 2>&1 | tail -20; then
+        log_error "Failed to build Dropbear"
+        exit 1
+    fi
+    
+    # Verify build
+    if [ ! -f "$DROPBEAR_SRC/dropbear" ] || [ ! -f "$DROPBEAR_SRC/dropbearkey" ]; then
+        log_error "Dropbear binaries not found after build"
+        log_error "Expected: $DROPBEAR_SRC/dropbear and $DROPBEAR_SRC/dropbearkey"
+        ls -la "$DROPBEAR_SRC/" | head -20
+        exit 1
+    fi
+    
+    log_info "✓ Dropbear built successfully"
 }
 
-# ----------------------------
-# Install Dropbear to initramfs
-# ----------------------------
 install_dropbear() {
     local DROPBEAR_SRC="$REPO_ROOT/dropbear"
     
-    if [ ! -f "$DROPBEAR_SRC/dropbear" ]; then
-        log_warn "Dropbear binary not found, skipping SSH installation"
-        return 1
+    log_info "Installing Dropbear SSH server..."
+    
+    # Verify Dropbear exists
+    if [ ! -f "$DROPBEAR_SRC/dropbear" ] || [ ! -f "$DROPBEAR_SRC/dropbearkey" ]; then
+        log_error "Dropbear binaries not found"
+        exit 1
     fi
     
-    log_info "Installing Dropbear to initramfs..."
-    cd "$INITRAMFS"
+    cd "$INITRAMFS" || exit 1
     
+    # Create necessary directories
     mkdir -p bin etc/dropbear var/lib/dropbear
+    
+    # Copy binaries
     cp "$DROPBEAR_SRC/dropbear" bin/
     cp "$DROPBEAR_SRC/dropbearkey" bin/
+    chmod +x bin/dropbear bin/dropbearkey
     
-    # Create SSH host keys
-    if [ ! -f etc/dropbear/dropbear_rsa_host_key ]; then
-        ./bin/dropbearkey -t rsa -f etc/dropbear/dropbear_rsa_host_key 2>/dev/null || true
-    fi
-    if [ ! -f etc/dropbear/dropbear_ecdsa_host_key ]; then
-        ./bin/dropbearkey -t ecdsa -f etc/dropbear/dropbear_ecdsa_host_key 2>/dev/null || true
-    fi
+    # Generate SSH host keys
+    log_info "Generating SSH host keys..."
+    bin/dropbearkey -t rsa -f etc/dropbear/dropbear_rsa_host_key >/dev/null 2>&1
+    bin/dropbearkey -t ecdsa -f etc/dropbear/dropbear_ecdsa_host_key >/dev/null 2>&1
     
-    log_info "Dropbear SSH server installed"
+    log_info "✓ Dropbear SSH server installed"
 }
 
 # ----------------------------
@@ -201,14 +276,26 @@ mkdir -p /var/lib /var/log /var/run
 echo "[init] System initialized"
 echo "[init] Configuring network interface..."
 
+# Wait for network device to be ready
+echo "[init] Waiting for network device..."
+for i in $(seq 1 10); do
+    if [ -d /sys/class/net/eth0 ]; then
+        break
+    fi
+    sleep 1
+done
+
 # Configure loopback interface
 ifconfig lo 127.0.0.1 up
 
-# Try to configure eth0 with DHCP
+# Configure eth0 with static IP (QEMU user-mode networking)
 if [ -d /sys/class/net/eth0 ]; then
-    ifconfig eth0 up
-    echo "[init] Attempting DHCP on eth0..."
-    udhcpc -i eth0 2>/dev/null || ifconfig eth0 192.168.1.100
+    echo "[init] Configuring eth0..."
+    ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up
+    route add default gw 10.0.2.2
+    echo "[init] Network configured: eth0=10.0.2.15"
+else
+    echo "[init] WARNING: eth0 not found"
 fi
 
 # Start Dropbear SSH if available

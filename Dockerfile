@@ -10,6 +10,7 @@ RUN apt-get update && apt-get -y upgrade
 
 RUN apt-get install -y \
     bzip2 \
+    file \
     git \
     nano \
     vim \
@@ -25,4 +26,9 @@ RUN apt-get install -y \
     syslinux \
     dosfstools \
     mtools \
+    curl \
+    wget \
+    autoconf \
+    automake \
+    pkg-config \
     && rm -rf /var/lib/apt/lists/*
