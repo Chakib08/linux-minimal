@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-source "utils.sh"
+source "${CI_PROJECT_DIR}/${SCRIPTS_NAME}/utils.sh"
 
 # ----------------------------
 # Check dependencies

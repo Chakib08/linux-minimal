@@ -16,7 +16,7 @@ build:
     - bash -x "${CI_PROJECT_DIR}/${SCRIPTS_NAME}/${CI_JOB_NAME}.sh"
   artifacts:
     paths:
-      - ${CI_PROJECT_DIR}/boot/*
+      - ${CI_PROJECT_DIR}/bootable/*
     expire_in: 1 week
   only:
     - schedules
