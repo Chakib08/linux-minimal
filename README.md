@@ -4,6 +4,70 @@
 
 This repository builds a minimalist Linux distribution from scratch, without Yocto/OE, Buildroot, or any other meta-build system. It uses a custom script to fetch, build, and package the Linux kernel and BusyBox into a bootable image.
 
+## How It Works
+
+### Architecture & Components
+
+A minimal Linux system consists of:
+
+1. **Bootloader (Syslinux)** - Loads the kernel from the FAT image
+2. **Kernel (Linux)** - The core OS, compiled with minimal config (defconfig)
+3. **Initramfs (CPIO archive)** - In-memory filesystem containing BusyBox and init script
+4. **BusyBox** - Provides essential Unix utilities in a single statically-linked binary
+5. **Init Script** - PID 1 process that mounts /proc, /sys, /dev and provides a shell
+
+### Boot Pipeline
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    QEMU/Real Hardware                       │
+└─────────────────────────────────────────────────────────────┘
+                              ↓
+                    ┌─────────────────┐
+                    │    Bootloader   │ (Syslinux in FAT image)
+                    │  (boot.img)     │
+                    └────────┬────────┘
+                             ↓
+                    ┌─────────────────┐
+                    │  Linux Kernel   │ (bzImage)
+                    │  (defconfig)    │
+                    └────────┬────────┘
+                             ↓
+         ┌───────────────────────────────────────┐
+         │         Init Process (PID 1)           │
+         │    (from initramfs /init script)       │
+         └───────────┬───────────────────────────┘
+                     ↓
+    ┌────────────────────────────────────────┐
+    │     Mount Filesystems                   │
+    │  - /proc (process info)                 │
+    │  - /sys (kernel interfaces)             │
+    │  - /dev (device nodes)                  │
+    └────────┬───────────────────────────────┘
+             ↓
+    ┌────────────────────────────────────────┐
+    │  Launch Interactive Shell               │
+    │  (BusyBox /bin/sh from initramfs)       │
+    └────────────────────────────────────────┘
+```
+
+### Build Components
+
+- **Linux Kernel**: Full-featured kernel with minimal configuration (defconfig for x86)
+- **BusyBox**: Statically compiled with CONFIG_STATIC=y (no external dependencies)
+- **Initramfs**: CPIO archive containing BusyBox binaries, init script, and essential mount points
+- **Syslinux Bootloader**: FAT-compatible bootloader installed on boot.img
+- **Boot Image**: 64MB FAT-formatted image containing kernel, initramfs, and bootloader config
+
+### Why Minimal?
+
+- No package manager (apt, yum, etc.)
+- No extra userspace utilities beyond BusyBox
+- No init system (systemd, openrc, etc.) - just a simple shell-based init
+- No glibc - BusyBox is statically linked
+- No kernel modules - everything compiled in
+- ~50MB total image size
+
 ## Prerequisites
 
 - A machine that can run Docker
