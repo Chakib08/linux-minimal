@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-source "${CI_PROJECT_DIR}/${SCRIPTS_NAME}/utils.sh"
+source "utils.sh"
 
 # ----------------------------
 # Check dependencies
@@ -80,7 +80,7 @@ do_initramfs() {
     log_info "Creating initramfs..."
 
     rm -rf "$INITRAMFS"
-    mkdir -p "$INITRAMFS" "$BOOTABLE_DIR"
+    mkdir -p "$INITRAMFS"
 
     cd "$BUSYBOX_SRC"
     make CONFIG_PREFIX="$INITRAMFS" install
@@ -171,7 +171,7 @@ build() {
     sync_src
     build_linux
     build_busybox
-
+    mkdir -p "$BOOTABLE_DIR"
     cp "$LINUX_SRC/arch/x86/boot/bzImage" "$BOOTABLE_DIR/"
 
     do_initramfs
