@@ -1,26 +1,88 @@
 # linux-minimal
 
-# Prerequireties
-* Machine that can run docker
-* qemu-system-x86_64
+## Overview
 
-## Description
+This repository builds a minimalist Linux distribution from scratch, without Yocto/OE, Buildroot, or any other meta-build system. It uses a custom script to fetch, build, and package the Linux kernel and BusyBox into a bootable image.
 
-The purpose of this repository is to build a minimalist linux distro from scratch without using the Yocto/OE build system, Buildroot or any other specific build system.
+## Prerequisites
 
-## Getting started
-1. Retrei
+- A machine that can run Docker
+- `qemu-system-x86_64` (for emulation)
+- (Optional) `mtools` for CI-friendly FAT image creation
 
+## Quick Start
 
+### 1. Launch the Build Environment (Docker)
+
+```sh
 docker run -dit \
   --privileged \
   --name linux-minimal \
   --mount type=bind,source=/home/linuxdev/linux-poc/linux-minimal,target=/workspace \
   mohamedlaminek/ubuntu-for-linux-minimal:22.04 \
   tail -f /dev/null
+```
 
-On the container:
+### 2. Build the Minimal Linux System
+
+In the container:
+
+```sh
 cd /workspace/
+bash scripts/build.sh
+```
 
+### 3. Install QEMU (if not already installed)
 
-sudo apt install qemu-system-x86
+```sh
+sudo apt update && sudo apt install qemu-system-x86
+```
+
+## Booting with QEMU
+
+After building, you can boot your minimal Linux system in two ways:
+
+### **A. Direct Kernel + Initramfs Boot**
+
+This is the simplest and fastest way to test your build:
+
+```sh
+qemu-system-x86_64 \
+  -m 512M \
+  -kernel bootable/bzImage \
+  -initrd bootable/init.cpio \
+  -append "console=ttyS0 init=/init" \
+  -nographic
+```
+
+- `-kernel`: Path to the built kernel
+- `-initrd`: Path to the generated initramfs
+- `-append`: Kernel command line (matches syslinux.cfg)
+- `-nographic`: Use serial console in your terminal
+
+### **B. Boot from FAT Image with Syslinux**
+
+This method tests the full bootloader (Syslinux) experience:
+
+```sh
+qemu-system-x86_64 \
+  -m 512M \
+  -drive format=raw,file=bootable/boot.img \
+  -boot c \
+  -serial stdio \
+  -nographic
+```
+
+- `boot.img` contains `bzImage`, `init.cpio`, and `syslinux.cfg` in its root
+- Syslinux is installed on the image by the build script
+- You should see the Syslinux prompt; press Enter to boot
+
+## Notes
+
+- The default serial console is `ttyS0` for easy QEMU access
+- The initramfs provides a minimal shell and attempts to power off/reboot cleanly
+- You can further customize the build and init script as needed
+
+---
+
+For troubleshooting or further customization, see the comments in `scripts/build.sh`.
